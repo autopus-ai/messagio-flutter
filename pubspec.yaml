@@ -1,0 +1,21 @@
+name: messagio
+description: Flutter event and identity SDK for the Messagio CRM ingest (publishable keys only, pure Dart, no platform channels).
+version: 0.1.0
+homepage: https://messag.io
+repository: https://github.com/autopus-ai/messagio-flutter
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+  flutter: ">=3.22.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  http: ^1.2.0
+  shared_preferences: ^2.2.0
+
+dev_dependencies:
+  crypto: ^3.0.3
+  flutter_lints: ^4.0.0
+  flutter_test:
+    sdk: flutter
