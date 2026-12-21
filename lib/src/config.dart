@@ -54,6 +54,7 @@ class MsgmcpConfig {
     this.locale,
     this.timezone,
     this.flushInterval = const Duration(seconds: 5),
+    this.productAnalytics = false,
     this.flushAt = 20,
     this.maxQueueItems = 500,
     this.requestTimeout = const Duration(seconds: 30),
@@ -105,6 +106,9 @@ class MsgmcpConfig {
   /// only when given (for example from the flutter_timezone package).
   final String? timezone;
   final Duration flushInterval;
+
+  /// Opt in to consent-gated lifecycle, screen and interaction events.
+  final bool productAnalytics;
   final int flushAt;
   final int maxQueueItems;
   final Duration requestTimeout;

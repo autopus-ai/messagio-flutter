@@ -33,9 +33,10 @@ class EventQueue {
 
   /// Loads what an earlier run persisted ahead of anything gathered in memory, then saves.
   /// The client runs commands one at a time, so nothing mutates the queue during the read.
-  Future<void> enablePersistence() async {
+  Future<void> enablePersistence({required bool restore}) async {
     if (_persistent) return;
-    final stored = await _store.read(StorageKeys.queue);
+    // Fresh consent must never replay an old disk mirror after denial.
+    final stored = restore ? await _store.read(StorageKeys.queue) : null;
     _persistent = true;
     final restored = <Entry>[];
     try {

@@ -78,6 +78,32 @@ cdp.reset(); // 로그아웃: 새 익명 ID, 토큰과 큐 삭제
 이벤트는 로컬에서 버리고 `item_invalid`로 알립니다. identity token은 반드시 고객사 백엔드가
 워크스페이스 identity secret으로 서명해야 하며, 앱에 secret을 넣으면 안 됩니다.
 
+### 5. 제품 행동 분석 켜기 (선택)
+
+초기화할 때 `MsgmcpConfig(..., productAnalytics: true)`를 사용하세요. 기본값은 꺼짐입니다.
+앱에서 분석 동의를 확인한 뒤에만 다음과 같이 호출합니다.
+
+```dart
+cdp.setConsent(analytics: true);
+cdp.appOpened(); // 앱이 이미 전경에 있을 때
+cdp.screenViewed("checkout"); // 실제 화면 전환 시
+cdp.elementClicked("checkout.pay"); // 결제 버튼을 누를 때
+```
+
+`WidgetsBindingObserver`의 `resumed`와 `paused` 상태 변경은 자동으로 연결됩니다.
+직접 관리하는 경우 전경 진입 시 `appOpened()`, 배경 진입 시 `appBackgrounded()`를 호출하세요.
+화면과 클릭은 앱에 미리 정한 키만 직접 전달합니다. 키는 영문 소문자로 시작하는 1~64자의
+영문 소문자·숫자·점·밑줄·하이픈으로 제한하며, 연속된 숫자 6자리 이상은 거부합니다.
+사용자 ID, URL, 입력값, 버튼 문구 등은 전달하지 마세요. 결제 버튼 클릭은 구매 완료와 별개입니다.
+
+- 동의 전·거부 상태의 제품 행동은 버립니다. 동의 철회와 `reset()`은 세션과 화면 중복 기록을 초기화합니다.
+- 첫 활동과 30분 이상 새 활동이 없었던 다음 활동 직전에 `session.started`를 한 번 기록합니다.
+  세션은 메모리에서만 유지합니다. 일반 `track()` 호출은 이 시계를 갱신하지 않습니다.
+- `app.opened`, `app.backgrounded`, `screen.viewed`(`screen_key`), `element.clicked`(`element_key`)가
+  각 한 건입니다. 위의 예시는 새 세션에서 최대 네 건이며 배경 전환 시 한 건이 추가됩니다.
+  같은 전경 상태나 화면이 반복 통지되면 한 번만 기록하고 실제 클릭은 매번 기록합니다.
+  같은 행동을 `track()`으로 다시 보내면 중복 집계될 수 있습니다.
+
 ---
 
 ## English quick start
@@ -98,6 +124,14 @@ await cdp.flush();
 - `storage` defaults to `SharedPreferencesStorage`; implement `MsgmcpStorage` to use another store.
 - `timezone` is sent only when given (Dart cannot read the IANA zone portably, e.g. use
   `flutter_timezone`); `locale` defaults to the platform locale.
+
+### Optional product analytics
+
+Enable `productAnalytics: true` to record app foreground/background transitions after analytics consent.
+Call `screenViewed("checkout")` on navigation and `elementClicked("checkout.pay")` on interaction.
+Use fixed slugs without personal data. The SDK never inspects UI content. Consent is required before
+the action. A new in-memory session adds one event on first activity and after 30 minutes of inactivity.
+Set `flushOnBackground: false` on `MsgmcpCdp` to observe your own lifecycle instead.
 
 ## Behaviour
 

@@ -59,6 +59,8 @@ Future<void> deliver(Delivery run) async {
       if (plan.drop.isNotEmpty) continue;
       return;
     }
+    // A diagnostic callback during planning may have revoked consent.
+    if (!run.active()) return;
     final result = await post(
       run.client,
       run.url,
@@ -66,7 +68,7 @@ Future<void> deliver(Delivery run) async {
       plan.body,
       run.config.requestTimeout,
     );
-    if (!_apply(run, plan, result)) return;
+    if (!run.active() || !_apply(run, plan, result)) return;
   }
 }
 

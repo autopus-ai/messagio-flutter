@@ -17,7 +17,7 @@ extension _Ops on MsgmcpCdp {
       _store.write(StorageKeys.anonymousId, anonymousId);
     }
     _token = await _store.read(StorageKeys.token);
-    await _queue.enablePersistence();
+    await _queue.enablePersistence(restore: true);
     _startInterval();
   }
 
@@ -28,7 +28,7 @@ extension _Ops on MsgmcpCdp {
       ..write(StorageKeys.consent, 'granted')
       ..write(StorageKeys.anonymousId, anonymousId);
     if (_token != null) _store.write(StorageKeys.token, _token!);
-    await _queue.enablePersistence();
+    await _queue.enablePersistence(restore: false);
     _startInterval();
     // Tell the profile about the grant once, and about a marketing opt-out whenever asked.
     if (!wasGranted || marketingOptOut) {
@@ -148,7 +148,10 @@ extension _Ops on MsgmcpCdp {
           delay,
           () => _fire(() => _flush(_Trigger.retry)),
         ),
-        active: () => consent == MsgmcpConsent.granted && !_disposed,
+        active: () =>
+            _pendingClears == 0 &&
+            consent == MsgmcpConsent.granted &&
+            !_disposed,
       ),
     );
     await _store.settled();

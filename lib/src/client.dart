@@ -8,6 +8,7 @@ import 'config.dart';
 import 'context.dart';
 import 'delivery.dart';
 import 'plan.dart';
+import 'product_session.dart';
 import 'queue.dart';
 import 'rules/identity_token.dart';
 import 'rules/json_writer.dart';
@@ -50,6 +51,10 @@ class MsgmcpCdp with WidgetsBindingObserver {
     _chain = ready.catchError((Object _) {});
     if (flushOnBackground) {
       _binding = WidgetsFlutterBinding.ensureInitialized()..addObserver(this);
+      if (config.productAnalytics &&
+          _binding?.lifecycleState == AppLifecycleState.resumed) {
+        appOpened();
+      }
     }
   }
 
@@ -65,6 +70,8 @@ class MsgmcpCdp with WidgetsBindingObserver {
   WidgetsBinding? _binding;
   void Function()? _cancelInterval;
   bool _disposed = false;
+  int _pendingClears = 0;
+  ProductSession _product = ProductSession();
   String? _token;
   late Future<void> _chain;
 
@@ -80,6 +87,24 @@ class MsgmcpCdp with WidgetsBindingObserver {
   void track(String event, {Map<String, Object?>? properties}) =>
       _fire(() => _track(event, properties));
 
+  void appOpened() => _productEvent(ProductEvent.opened);
+  void appBackgrounded() => _productEvent(ProductEvent.backgrounded);
+  void screenViewed(String screenKey) =>
+      _productEvent(ProductEvent.screen, screenKey);
+  void elementClicked(String elementKey) =>
+      _productEvent(ProductEvent.click, elementKey);
+
+  // Consent, logout and product signals share the same serialized command
+  // chain. A signal without a prior grant must not be replayed after one.
+  void _productEvent(ProductEvent event, [String? key]) {
+    if (!config.productAnalytics || _disposed) return;
+    final now = config.now();
+    _fire(() async {
+      if (consent != MsgmcpConsent.granted || _disposed) return;
+      await _product.record(event, key, now, _track);
+    });
+  }
+
   /// Links this device to [userId]. [token] must be an identity token your backend signed
   /// for that user (sub == userId); user_id is attached only while it has > 30 s left.
   void identify(
@@ -92,18 +117,29 @@ class MsgmcpCdp with WidgetsBindingObserver {
   /// Grants or denies analytics consent. Granting persists the queue and starts sending;
   /// denying clears the queue and stops tracking. [marketingOptOut] sends marketing DENIED
   /// (a publishable key can never grant marketing consent).
-  void setConsent({required bool analytics, bool marketingOptOut = false}) =>
-      _fire(() async {
-        if (analytics) {
-          await _grant(marketingOptOut);
-        } else {
-          _deny();
-        }
-      });
+  void setConsent({required bool analytics, bool marketingOptOut = false}) {
+    if (analytics) {
+      _fire(() => _grant(marketingOptOut));
+    } else {
+      _discard(_deny);
+    }
+  }
+
+  // Stop the current delivery loop now. Each pending reset or withdrawal
+  // holds its own barrier until its queued clear and storage writes finish.
+  void _discard(void Function() clear) {
+    _pendingClears++;
+    _fire(() async {
+      _product = ProductSession();
+      clear();
+      await _store.settled();
+      _pendingClears--;
+    });
+  }
 
   /// Starts a fresh anonymous identity on logout: new anonymous id, token forgotten, queue
   /// cleared. Consent is kept because it is the device owner's choice.
-  void reset() => _fire(() {
+  void reset() => _discard(() {
         anonymousId = _newId();
         if (consent == MsgmcpConsent.granted) {
           _store.write(StorageKeys.anonymousId, anonymousId);
@@ -133,7 +169,11 @@ class MsgmcpCdp with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused) unawaited(flush());
+    if (state == AppLifecycleState.resumed) appOpened();
+    if (state == AppLifecycleState.paused) {
+      appBackgrounded();
+      unawaited(flush());
+    }
   }
 
   Future<T> _run<T>(FutureOr<T> Function() operation) {
